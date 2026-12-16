@@ -44,9 +44,22 @@ cp deploy/.env.example .env            # edit
 docker compose -f deploy/docker-compose.ghcr.yml up -d
 ```
 
-`docker-compose.yml` at the repository root is the same stack built from source. Put a
-reverse proxy (Caddy, Traefik, nginx) in front, terminating TLS and forwarding each host
-to its service. Set `AU1H_IMAGE_TAG` to a `sha-<commit>` tag to pin a release.
+`docker-compose.yml` at the repository root is the same stack built from source. Set
+`AU1H_IMAGE_TAG` to a `sha-<commit>` tag to pin a release.
+
+With the example `.env` unchanged, the stack is reachable on the machine it runs on:
+
+| Service      | URL                     | Variable           |
+| ------------ | ----------------------- | ------------------ |
+| Server       | `http://localhost:4444` | `AU1H_SERVER_PORT` |
+| Admin portal | `http://localhost:4445` | `AU1H_WEB_PORT`    |
+| Docs         | `http://localhost:4446` | `AU1H_DOCS_PORT`   |
+
+The ports listen on `127.0.0.1` only (`AU1H_BIND`). For a real deployment, put a reverse
+proxy (Caddy, Traefik, nginx) on the same host, terminate TLS there, forward each
+hostname to its port, and set `BETTER_AUTH_URL` and `CORS_ORIGIN` to the public `https://`
+URLs. Setting `AU1H_BIND=0.0.0.0` publishes the ports to the network without TLS; use
+it only on a trusted network.
 
 ## Any container platform
 

@@ -1,5 +1,5 @@
 # au1h on prebuilt images from GHCR (built by .github/workflows/build-images.yml).
-# Same variables as deploy/.env.example. Postgres and Redis are bundled; swap
+# Same variables and ports as the root docker-compose.yml (deploy/.env.example). Postgres and Redis are bundled; swap
 # for managed databases by removing them and setting DATABASE_URL / REDIS_URL.
 # Replace the image owner if you build your own images.
 services:
@@ -27,22 +27,22 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
-    expose:
-      - "4444"
+    ports:
+      - "${AU1H_BIND:-127.0.0.1}:${AU1H_SERVER_PORT:-4444}:4444"
 
   web:
     image: ghcr.io/ad12-codes/au1h-web:${AU1H_IMAGE_TAG:-latest}
     restart: unless-stopped
     environment:
       AU1H_SERVER_URL: ${BETTER_AUTH_URL}
-    expose:
-      - "80"
+    ports:
+      - "${AU1H_BIND:-127.0.0.1}:${AU1H_WEB_PORT:-4445}:80"
 
   docs:
     image: ghcr.io/ad12-codes/au1h-docs:${AU1H_IMAGE_TAG:-latest}
     restart: unless-stopped
-    expose:
-      - "80"
+    ports:
+      - "${AU1H_BIND:-127.0.0.1}:${AU1H_DOCS_PORT:-4446}:80"
 
   postgres:
     image: postgres:17-alpine
