@@ -3,8 +3,10 @@
 #   cp deploy/.env.example .env   # then edit
 #   docker compose up -d --build
 #
-# Put a reverse proxy in front: server :4444, web :80, docs :80. Postgres and
-# Redis run inside the stack with named volumes; to use managed databases,
+# Published on this machine only: server http://localhost:4444, admin portal
+# http://localhost:4445, docs http://localhost:4446. For a real deployment put
+# a reverse proxy with TLS in front of those ports (see deploy/.env.example).
+# Postgres and Redis run inside the stack with named volumes; to use managed databases,
 # remove those two services and set DATABASE_URL / REDIS_URL instead.
 # For prebuilt images see deploy/docker-compose.ghcr.yml.
 services:
@@ -34,8 +36,8 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
-    expose:
-      - "4444"
+    ports:
+      - "${AU1H_BIND:-127.0.0.1}:${AU1H_SERVER_PORT:-4444}:4444"
 
   web:
     build:
@@ -44,16 +46,16 @@ services:
     restart: unless-stopped
     environment:
       AU1H_SERVER_URL: ${BETTER_AUTH_URL}
-    expose:
-      - "80"
+    ports:
+      - "${AU1H_BIND:-127.0.0.1}:${AU1H_WEB_PORT:-4445}:80"
 
   docs:
     build:
       context: .
       dockerfile: apps/docs/Dockerfile
     restart: unless-stopped
-    expose:
-      - "80"
+    ports:
+      - "${AU1H_BIND:-127.0.0.1}:${AU1H_DOCS_PORT:-4446}:80"
 
   postgres:
     image: postgres:17-alpine

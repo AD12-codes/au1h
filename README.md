@@ -48,12 +48,14 @@ Run the whole stack with Docker:
 
 ```bash
 git clone https://github.com/AD12-codes/au1h && cd au1h
-cp deploy/.env.example .env            # set BETTER_AUTH_SECRET, URLs, your admin email
+cp deploy/.env.example .env            # set BETTER_AUTH_SECRET, POSTGRES_PASSWORD, your admin email
 docker compose up -d
 ```
 
-Open the admin portal, create the first admin account, register an application and copy
-its slug. Or for local development:
+Open the admin portal at <http://localhost:4445>, create the first admin account, register
+an application and copy its slug. The server is on `:4444` and the docs on `:4446`; all
+three listen on this machine only until you put a reverse proxy in front
+([deploying](https://au1h.dev/docs/getting-started/deploy)). Or for local development:
 
 ```bash
 bun install
