@@ -19,6 +19,7 @@ export function invalidateOriginsCache(): void {
  * - Otherwise the tenant is resolved exactly as the auth layer resolves it
  *   (`x-app-id`, `?app=`, cookie, Origin) and only that application's own
  *   origins are allowed; the admin slug maps to the portal's origin.
+ * - With no tenant at all (a preflight from the portal), the portal's origin.
  *
  * Pooling every application's origins into one allowlist would let any
  * workspace register an attacker origin and then drive another admin's
@@ -30,7 +31,11 @@ async function allowedOriginsFor(c: Context): Promise<string[]> {
   }
   const slug = await getAppSlugFromRequest(c.req.raw.headers, c.req.query());
   if (slug === null) {
-    return [];
+    // Nothing names a tenant. That is every browser preflight from the admin
+    // portal: a preflight carries neither `x-app-id` nor cookies, and the
+    // portal's origin is deliberately not mapped to an application. Only the
+    // portal's own origin is allowed here, so this widens nothing for tenants.
+    return adminOrigins();
   }
   return await originsForTenant(slug === AU1H_ADMIN_APP_SLUG ? null : slug);
 }

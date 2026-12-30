@@ -25,11 +25,17 @@ onCacheInvalidate("applications", () => {
   slugById.clear();
 });
 
-/** Comma-separated origins → trimmed, non-empty list. */
+const TRAILING_SLASHES = /\/+$/;
+
+/**
+ * Comma-separated origins → trimmed, non-empty list. Trailing slashes are
+ * dropped: a browser's `Origin` header never has one, so
+ * `https://app.example.com/` would otherwise never match.
+ */
 function splitOrigins(raw: string | null | undefined): string[] {
   return (raw ?? "")
     .split(",")
-    .map((o) => o.trim())
+    .map((o) => o.trim().replace(TRAILING_SLASHES, ""))
     .filter(Boolean);
 }
 
