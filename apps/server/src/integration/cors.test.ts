@@ -276,4 +276,68 @@ describeIntegration("CORS is scoped to the requesting application", () => {
       process.env.NODE_ENV = saved.NODE_ENV ?? "test";
     }
   });
+
+  // ---------------------------------------------------------------------------
+  // What a browser actually sends
+  //
+  // A preflight carries no custom headers and no cookies: `x-app-id` is only
+  // *named* in access-control-request-headers. The tenant therefore has to be
+  // worked out from the Origin alone.
+  // ---------------------------------------------------------------------------
+
+  describe("a real browser preflight (no x-app-id, no cookie), in production", () => {
+    beforeAll(() => {
+      process.env.NODE_ENV = "production";
+    });
+    afterAll(() => {
+      process.env.NODE_ENV = saved.NODE_ENV ?? "test";
+    });
+
+    test("the admin portal may call the auth API", async () => {
+      const res = await preflight(SIGN_IN, PORTAL);
+      expect(res.headers.get("access-control-allow-origin")).toBe(PORTAL);
+      expect(res.headers.get("access-control-allow-credentials")).toBe("true");
+      expect(
+        res.headers.get("access-control-allow-headers")?.toLowerCase()
+      ).toContain("x-app-id");
+    });
+
+    test("every configured admin origin may", async () => {
+      expect(await allowedOrigin(SIGN_IN, "https://portal-2.test")).toBe(
+        "https://portal-2.test"
+      );
+    });
+
+    test("an application's origin may, resolved from the Origin", async () => {
+      expect(await allowedOrigin(SIGN_IN, "http://a.test")).toBe(
+        "http://a.test"
+      );
+    });
+
+    test("an unknown origin may not", async () => {
+      expect(await allowedOrigin(SIGN_IN, "https://evil.example")).toBeNull();
+      expect(await allowedOrigin(SIGN_IN, "http://localhost:4445")).toBeNull();
+    });
+
+    test("an application's origin still may not call the admin API", async () => {
+      expect(
+        await allowedOrigin("/api/v1/applications", "http://a.test")
+      ).toBeNull();
+    });
+
+    test("a trailing slash in CORS_ORIGIN does not break the match", async () => {
+      const before = process.env.CORS_ORIGIN;
+      process.env.CORS_ORIGIN = "http://localhost:4445/";
+      try {
+        expect(await allowedOrigin(SIGN_IN, "http://localhost:4445")).toBe(
+          "http://localhost:4445"
+        );
+        expect(
+          await allowedOrigin("/api/v1/applications", "http://localhost:4445")
+        ).toBe("http://localhost:4445");
+      } finally {
+        process.env.CORS_ORIGIN = before ?? "";
+      }
+    });
+  });
 });

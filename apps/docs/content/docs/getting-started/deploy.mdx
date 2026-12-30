@@ -61,6 +61,17 @@ hostname to its port, and set `BETTER_AUTH_URL` and `CORS_ORIGIN` to the public 
 URLs. Setting `AU1H_BIND=0.0.0.0` publishes the ports to the network without TLS; use
 it only on a trusted network.
 
+## CORS errors in the admin portal
+
+`CORS_ORIGIN` must be the address in the browser's address bar when the portal is open:
+scheme, host and port, for example `http://localhost:4445`. `localhost` and `127.0.0.1`
+are different origins, so open the portal on the one you configured. Several origins can
+be listed, separated by commas. The server reads the variable at start; recreate the
+container after changing it (`docker compose up -d`).
+
+A browser also reports a CORS error when the server is unreachable or answers with an
+error page, so check `docker compose logs server` before changing origins.
+
 ## Any container platform
 
 On a platform that runs Docker images (Coolify, Dokploy, Railway, Fly, Render, Kubernetes),
