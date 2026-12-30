@@ -1,34 +1,67 @@
 name: Release Python package
 
 # Publishes packages/python to PyPI via trusted publishing (no API token).
-# Trigger: push a tag like python-v0.1.0 whose version matches pyproject.toml.
+#
+# Runs by itself: when a merge to main changes packages/python/pyproject.toml and
+# the version in it is not on PyPI yet, the package is published and the commit is
+# tagged python-v<version>. To release, bump `version` in pyproject.toml in a PR.
+# Pushing a python-v<version> tag by hand still works.
 on:
+  # "Run workflow" on main releases the current version if it is not published yet.
+  workflow_dispatch:
   push:
+    branches: [main]
+    paths:
+      - "packages/python/pyproject.toml"
     tags:
       - "python-v*"
+
+concurrency:
+  group: release-python
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     defaults:
       run:
         working-directory: packages/python
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      publish: ${{ steps.check.outputs.publish }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
-      - name: Check tag matches pyproject version
+      - id: check
+        name: Decide whether there is a version to release
         run: |
-          tag="${GITHUB_REF_NAME#python-v}"
           version="$(uv version --short)"
-          [ "$tag" = "$version" ] || { echo "tag $tag != pyproject version $version"; exit 1; }
-      - run: uv build
-      - uses: actions/upload-artifact@v4
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            tag="${GITHUB_REF_NAME#python-v}"
+            [ "$tag" = "$version" ] || { echo "::error::tag $tag != pyproject version $version"; exit 1; }
+          fi
+          status="$(curl -s -o /dev/null -w '%{http_code}' "https://pypi.org/pypi/au1h/$version/json")"
+          case "$status" in
+            200) publish=false ;;
+            404) publish=true ;;
+            *) echo "::error::PyPI answered $status, cannot tell whether $version exists"; exit 1 ;;
+          esac
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          echo "version $version, publish: $publish" >> "$GITHUB_STEP_SUMMARY"
+      - if: steps.check.outputs.publish == 'true'
+        run: uv build
+      - if: steps.check.outputs.publish == 'true'
+        uses: actions/upload-artifact@v4
         with:
           name: python-dist
           path: packages/python/dist/
 
   publish:
     needs: build
+    if: needs.build.outputs.publish == 'true'
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
@@ -39,3 +72,18 @@ jobs:
           name: python-dist
           path: dist/
       - uses: pypa/gh-action-pypi-publish@release/v1
+
+  tag:
+    needs: [build, publish]
+    if: github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag the released commit
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          git tag "python-v$VERSION"
+          git push origin "python-v$VERSION"

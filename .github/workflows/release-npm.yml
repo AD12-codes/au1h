@@ -1,20 +1,69 @@
 name: Release npm packages
 
 # Stages @au1h/client, @au1h/server and @au1h/cli (the `au1h` command) on npm with
-# trusted publishing (OIDC), so no NPM_TOKEN is stored. Trigger: push a tag like
-# npm-v0.1.0 whose version matches all three package.json files.
+# trusted publishing (OIDC), so no NPM_TOKEN is stored.
+#
+# Runs by itself: when a merge to main changes a package.json under packages/ and
+# the version in it is not on npm yet, the three packages are staged and the commit
+# is tagged npm-v<version>. To release, bump the version in all three package.json
+# files in a PR; nothing else is needed. Pushing an npm-v<version> tag by hand
+# still works.
 #
 # The trusted publishers on npmjs.com (repository AD12-codes/au1h, workflow
 # release-npm.yml) are stage-only, npm's default: this workflow stages each version
 # and a maintainer makes it live with 2FA, under "Staged Packages" on npmjs.com or
 # with `npm stage list` / `npm stage approve <id>`.
 on:
+  # "Run workflow" on main releases the current version if it is not published yet.
+  workflow_dispatch:
   push:
+    branches: [main]
+    paths:
+      - "packages/client/package.json"
+      - "packages/server/package.json"
+      - "packages/cli/package.json"
     tags:
       - "npm-v*"
 
+concurrency:
+  group: release-npm
+  cancel-in-progress: false
+
 jobs:
+  detect:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      publish: ${{ steps.check.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: check
+        name: Decide whether there is a version to release
+        run: |
+          version="$(node -p "require('./packages/client/package.json').version")"
+          for p in server cli; do
+            v="$(node -p "require('./packages/$p/package.json').version")"
+            [ "$v" = "$version" ] || { echo "::error::packages/$p is $v but packages/client is $version; all three must match"; exit 1; }
+          done
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            tag="${GITHUB_REF_NAME#npm-v}"
+            [ "$tag" = "$version" ] || { echo "::error::tag $tag != package version $version"; exit 1; }
+          fi
+          publish=false
+          for name in @au1h/client @au1h/server @au1h/cli; do
+            if [ -z "$(npm view "$name@$version" version 2>/dev/null)" ]; then
+              publish=true
+            fi
+          done
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          echo "version $version, publish: $publish" >> "$GITHUB_STEP_SUMMARY"
+
   publish:
+    needs: detect
+    if: needs.detect.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
       id-token: write
@@ -29,16 +78,31 @@ jobs:
       # Staged trusted publishing needs npm >= 11.15; Node 22 ships npm 10.
       - run: npm install -g npm@latest && npm --version
       - run: bun install --frozen-lockfile
-      - name: Check tag matches package versions
-        run: |
-          tag="${GITHUB_REF_NAME#npm-v}"
-          for p in client server cli; do
-            v="$(node -p "require('./packages/$p/package.json').version")"
-            [ "$tag" = "$v" ] || { echo "tag $tag != packages/$p version $v"; exit 1; }
-          done
       - run: bun run --filter './packages/*' build
       - name: Stage publish
+        env:
+          VERSION: ${{ needs.detect.outputs.version }}
         run: |
           for p in client server cli; do
+            name="$(node -p "require('./packages/$p/package.json').name")"
+            if [ -n "$(npm view "$name@$VERSION" version 2>/dev/null)" ]; then
+              echo "$name@$VERSION is already on npm, skipping"
+              continue
+            fi
             (cd packages/$p && npm stage publish --access public --provenance)
           done
+
+  tag:
+    needs: [detect, publish]
+    if: github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag the released commit
+        env:
+          VERSION: ${{ needs.detect.outputs.version }}
+        run: |
+          git tag "npm-v$VERSION"
+          git push origin "npm-v$VERSION"
